@@ -1,0 +1,28 @@
+# Docker 构建上下文忽略
+# 注意：tp-agt 二进制不能忽略（Dockerfile 需要 COPY 它进镜像）
+
+# 引擎源文件（已内嵌进 tp-agt 二进制，无需发进 context）
+engine/
+
+# 导出产物
+*.tar.gz
+*.tar.xz
+
+# 运行时数据
+workspace/
+.workspace/
+data/
+
+# Git
+.git/
+.gitignore
+.dockerignore
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 文档（不需要进镜像）
+README.md

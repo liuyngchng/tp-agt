@@ -1,0 +1,18 @@
+# dp-cli 镜像内预装的 Python 依赖
+# 按需裁剪：不需要某项可直接删除后重新构建
+
+# ---- 入口脚本依赖 ----
+pyyaml>=6.0
+
+# ---- 通用 HTTP（agent 调接口常用）----
+requests>=2.31
+
+# ---- 数据库驱动 ----
+pymysql>=1.1          # MySQL / MariaDB（纯 Python）
+psycopg2-binary>=2.9  # PostgreSQL（预编译 wheel）
+oracledb>=2.0         # Oracle（官方 thin 模式，纯 Python，无需 Instant Client）
+
+# ---- 数据处理（读库后处理 / 读写办公文件）----
+pandas>=2.2
+openpyxl>=3.1         # xlsx 读写
+xlrd>=2.0             # 旧版 xls 读取

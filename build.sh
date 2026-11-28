@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# tp-agt Docker 镜像构建脚本
+# 用法:
+#   ./build.sh                                   # 无代理构建
+#   ./build.sh http_proxy=http://127.0.0.1:7890 https_proxy=http://127.0.0.1:7890
+#   VERSION=0.1.0 ./build.sh
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# build.sh 与 Dockerfile、engine/、cfg.yml 同在项目根目录
+PROJECT_ROOT="$SCRIPT_DIR"
+IMAGE_NAME="${IMAGE_NAME:-tp-agt}"
+TAG_VERSION="${VERSION:-0.1.0}"
+
+# ---- 解析代理参数 ----
+HTTP_PROXY_VAL=""
+HTTPS_PROXY_VAL=""
+NO_PROXY_VAL=""
+for arg in "$@"; do
+  case "$arg" in
+    http_proxy=*|HTTP_PROXY=*)   HTTP_PROXY_VAL="${arg#*=}" ;;
+    https_proxy=*|HTTPS_PROXY=*) HTTPS_PROXY_VAL="${arg#*=}" ;;
+    no_proxy=*|NO_PROXY=*)       NO_PROXY_VAL="${arg#*=}" ;;
+    -h|--help)                  echo "用法: ./build.sh [http_proxy=.. https_proxy=.. no_proxy=..]"; exit 0 ;;
+    *)                          echo "WARNING: 忽略未知参数 '$arg'" ;;
+  esac
+done
+HTTP_PROXY_VAL="${HTTP_PROXY_VAL:-${HTTP_PROXY:-${http_proxy:-}}}"
+HTTPS_PROXY_VAL="${HTTPS_PROXY_VAL:-${HTTPS_PROXY:-${https_proxy:-}}}"
+NO_PROXY_VAL="${NO_PROXY_VAL:-${NO_PROXY:-${no_proxy:-}}}"
+
+add_scheme() { local v="$1"; [[ -z "$v" || "$v" == *"://"* ]] && { printf '%s' "$v"; return; }; printf 'http://%s' "$v"; }
+HTTP_PROXY_VAL="$(add_scheme "$HTTP_PROXY_VAL")"
+HTTPS_PROXY_VAL="$(add_scheme "$HTTPS_PROXY_VAL")"
+
+FULL_TAG="${IMAGE_NAME}:${TAG_VERSION}"
+echo "=== Building ${FULL_TAG} ==="
+
+DOCKER_BUILD_ARGS=()
+[[ -n "$HTTP_PROXY_VAL" || -n "$HTTPS_PROXY_VAL" ]] && DOCKER_BUILD_ARGS=(
+  --build-arg "HTTP_PROXY=$HTTP_PROXY_VAL"
+  --build-arg "HTTPS_PROXY=$HTTPS_PROXY_VAL"
+  --build-arg "NO_PROXY=$NO_PROXY_VAL"
+)
+
+# ---- 前置检查 ----
+[[ -f "$PROJECT_ROOT/engine/claude" ]] || { echo "ERROR: 缺少 engine/claude（claude 引擎二进制，用于 go:embed）" >&2; exit 1; }
+[[ -f "$PROJECT_ROOT/cfg.yml" ]] || { echo "ERROR: 缺少 cfg.yml" >&2; exit 1; }
+[[ -f "$PROJECT_ROOT/tp-agt" ]] || { echo "ERROR: 缺少 tp-agt 二进制，先执行: CGO_ENABLED=0 go build -o tp-agt ." >&2; exit 1; }
+
+if ! docker image inspect ubuntu:24.04 >/dev/null 2>&1; then
+  echo "ERROR: 缺少 ubuntu:24.04 基础镜像，先 docker pull ubuntu:24.04" >&2
+  exit 1
+fi
+
+docker buildx build \
+  "${DOCKER_BUILD_ARGS[@]+"${DOCKER_BUILD_ARGS[@]}"}" \
+  -t "$FULL_TAG" \
+  -f "$SCRIPT_DIR/Dockerfile" \
+  --load \
+  "$PROJECT_ROOT"
+
+docker image prune -f --filter "dangling=true" || true
+
+echo ""
+echo "=== 构建完成: ${FULL_TAG} ==="
+echo "导出镜像(拷到内网服务器 docker load):"
+echo "  docker save ${FULL_TAG} | gzip > tp-agt-${TAG_VERSION}.tar.gz"
+echo "运行:"
+echo "  docker run -it --rm -v /path/to/workspace:/workspace ${FULL_TAG}"
+echo "  docker run -it --rm -v /path/to/workspace:/workspace ${FULL_TAG} -p '你的 prompt'"
+echo ""
+echo "说明: 镜像内 tp-agt 已内置 Anthropic→OpenAI 协议转换，直接调 cfg.yml 的 OpenAI API，无需 api-gate。"

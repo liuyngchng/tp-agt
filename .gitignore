@@ -1,0 +1,18 @@
+# 编译/构建产物
+tp-agt
+*.tar.gz
+*.tar.xz
+
+# 运行时数据（挂载到 /workspace，勿提交）
+workspace/
+.workspace/
+data/
+
+# 引擎二进制（从 dp-agt 复制，体积大，不提交到 git）
+engine/claude
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
