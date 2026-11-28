@@ -10,6 +10,8 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"tp-agt/config"
 	"tp-agt/handler"
@@ -38,6 +41,24 @@ func main() {
 	}
 	defer os.RemoveAll(tmpDir)
 
+	// 2.5 创建干净的 Claude 配置目录，屏蔽宿主 ~/.claude/settings.json 的 env 覆盖
+	configDir, err := os.MkdirTemp("", "tp-agt-claude-config-*")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[tp-agt] 创建配置目录失败: %v\n", err)
+		os.Exit(1)
+	}
+	defer os.RemoveAll(configDir)
+
+	// 2.6 把程序自身的日志重定向到 exe 所在目录下的 tp-agt.log，
+	//     避免污染 claude 引擎的终端交互；日志持久保留，便于事后排查。
+	logWriter, logPath, err := openLogFile()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[tp-agt] 打开日志文件失败: %v\n", err)
+		os.Exit(1)
+	}
+	defer logWriter.Close()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logWriter, nil)))
+
 	// 3. 启动内置 Anthropic→OpenAI 转换服务（监听 127.0.0.1 随机端口）
 	adapterPort, err := startAdapter(cfg)
 	if err != nil {
@@ -45,10 +66,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 4. 构造 claude 引擎环境变量：base_url 指向内置转换服务
-	env := buildEngineEnv(cfg, adapterPort)
+	// 记录最终生效的 LLM 配置到日志文件（key 脱敏），便于排查“配置没生效”的问题
+	printLLMConfig(logWriter, cfg, adapterPort, configDir, logPath)
 
-	// 5. exec claude，stdin/stdout/信号完全透传
+	// 4. 构造 claude 引擎环境变量：base_url 指向内置转换服务
+	env := buildEngineEnv(cfg, adapterPort, configDir)
+
+	// 5. exec claude，stdin/stdout/信号完全透传。权限模式不干预，保持引擎默认。
 	cmd := exec.Command(enginePath, os.Args[1:]...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
@@ -117,7 +141,7 @@ func startAdapter(cfg *config.Config) (int, error) {
 
 	go func() {
 		if err := server.Serve(ln); err != nil && err != http.ErrServerClosed {
-			fmt.Fprintf(os.Stderr, "[tp-agt] 内置转换服务异常: %v\n", err)
+			slog.Error("[tp-agt] 内置转换服务异常", "err", err)
 		}
 	}()
 
@@ -130,25 +154,41 @@ func startAdapter(cfg *config.Config) (int, error) {
 // 彻底屏蔽宿主机已有的 ANTHROPIC_* 干扰——否则单二进制换个服务器跑，
 // 宿主机残留的 ANTHROPIC_BASE_URL / ANTHROPIC_MODEL 会把引擎导向别处，
 // 绕过内置协议转换。
-func buildEngineEnv(cfg *config.Config, adapterPort int) []string {
-	env := os.Environ()
+//
+// 同时通过 CLAUDE_CONFIG_DIR 把引擎配置目录指向干净的空目录，避免引擎
+// 读取宿主 ~/.claude/settings.json 里的 env（settings.json 的 env 会覆盖
+// 进程环境变量，是本项目此前“看似没读 cfg.yml”的真正原因）。
+func buildEngineEnv(cfg *config.Config, adapterPort int, configDir string) []string {
+	// 1. 从宿主机环境出发，剔除所有 LLM/Claude 相关变量（相当于“清空”它们）
+	env := make([]string, 0, len(os.Environ())+16)
+	for _, kv := range os.Environ() {
+		key := kv
+		if i := strings.IndexByte(kv, '='); i >= 0 {
+			key = kv[:i]
+		}
+		if isLLMEnvKey(key) {
+			continue
+		}
+		env = append(env, kv)
+	}
 
 	force := func(k, v string) {
 		env = append(env, k+"="+v)
 	}
 
 	llm := cfg.LLM
+	// 2. 重新注入 cfg.yml 派生的值
 	// 关键：claude 引擎走内置转换服务（回环地址），而不是直连 OpenAI
 	force("ANTHROPIC_BASE_URL", "http://127.0.0.1:"+strconv.Itoa(adapterPort))
 	// 内置转换服务不校验 key，但 claude 引擎要求有 token 才走私有网关模式，给个占位
 	force("ANTHROPIC_AUTH_TOKEN", "tp-agt-internal")
 
-	// 模型映射：opus/sonnet/haiku 留空时回退到默认 model
-	force("ANTHROPIC_MODEL", llm.Model)
-	force("ANTHROPIC_DEFAULT_OPUS_MODEL", or(llm.OpusModel, llm.Model))
-	force("ANTHROPIC_DEFAULT_SONNET_MODEL", or(llm.SonnetModel, llm.Model))
-	force("ANTHROPIC_DEFAULT_HAIKU_MODEL", or(llm.HaikuModel, llm.Model))
-	force("CLAUDE_CODE_SUBAGENT_MODEL", or(llm.SubagentModel, llm.Model))
+	// 模型映射：给引擎的模型名带 "[1m]" 上下文后缀（上游真正调用时会由转换层剥掉）
+	force("ANTHROPIC_MODEL", llm.EngineModel())
+	force("ANTHROPIC_DEFAULT_OPUS_MODEL", llm.EngineOpusModel())
+	force("ANTHROPIC_DEFAULT_SONNET_MODEL", llm.EngineSonnetModel())
+	force("ANTHROPIC_DEFAULT_HAIKU_MODEL", llm.EngineHaikuModel())
+	force("CLAUDE_CODE_SUBAGENT_MODEL", llm.EngineSubagentModel())
 	force("CLAUDE_CODE_EFFORT_LEVEL", llm.EffortLevel)
 	force("API_TIMEOUT_MS", strconv.Itoa(llm.TimeoutMS))
 
@@ -157,17 +197,68 @@ func buildEngineEnv(cfg *config.Config, adapterPort int) []string {
 	force("CLAUDE_CODE_ATTRIBUTION_HEADER", "0")
 	force("CLAUDE_CODE_AUTO_MODE_SERVER", "0")
 
+	// 关键：隔离宿主 ~/.claude/settings.json（其中的 env 会覆盖上面的变量）
+	force("CLAUDE_CONFIG_DIR", configDir)
+
 	// 清掉可能让引擎绕过内置转换服务的官方 key
 	force("ANTHROPIC_API_KEY", "")
 
 	return env
 }
 
-func or(a, b string) string {
-	if a != "" {
-		return a
+// isLLMEnvKey 判断环境变量 key 是否属于 LLM/Claude 相关、需要被清除的范围。
+func isLLMEnvKey(key string) bool {
+	up := strings.ToUpper(key)
+	return strings.HasPrefix(up, "ANTHROPIC_") ||
+		strings.HasPrefix(up, "CLAUDE_") ||
+		up == "API_TIMEOUT_MS" ||
+		up == "DP_CLI_CONFIG"
+}
+
+// openLogFile 在 exe 所在目录创建（或追加）tp-agt.log，返回写入器和完整路径。
+// 日志持久保留在 exe 旁，退出后仍可排查，不随临时目录清理。
+func openLogFile() (*os.File, string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, "", fmt.Errorf("定位可执行文件路径: %w", err)
 	}
-	return b
+	dir := filepath.Dir(exe)
+	logPath := filepath.Join(dir, "tp-agt.log")
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return nil, "", fmt.Errorf("打开 %s: %w", logPath, err)
+	}
+	return f, logPath, nil
+}
+
+// printLLMConfig 把最终生效的 LLM 配置写入日志文件（api_key 脱敏），
+// 用于确认 cfg.yml 是否真正被读取、上游 API 与模型名是否符合预期。
+func printLLMConfig(w io.Writer, cfg *config.Config, adapterPort int, configDir, logPath string) {
+	llm := cfg.LLM
+	key := llm.APIKey
+	masked := "<空>"
+	if key != "" {
+		if len(key) <= 8 {
+			masked = "****"
+		} else {
+			masked = key[:4] + "****" + key[len(key)-4:]
+		}
+	}
+
+	fmt.Fprintf(w, "[tp-agt] 配置来源: %s\n", config.FindPath())
+	fmt.Fprintf(w, "[tp-agt] Claude 配置目录 (隔离 settings.json env): %s\n", configDir)
+	fmt.Fprintf(w, "[tp-agt] 日志文件: %s\n", logPath)
+	fmt.Fprintf(w, "[tp-agt] 上游 API 地址 (base_url): %s\n", llm.BaseURL)
+	fmt.Fprintf(w, "[tp-agt] 上游 API key: %s\n", masked)
+	fmt.Fprintf(w, "[tp-agt] 引擎 ANTHROPIC_BASE_URL: http://127.0.0.1:%d\n", adapterPort)
+	fmt.Fprintf(w, "[tp-agt] 默认模型 (model): %s\n", llm.Model)
+	fmt.Fprintf(w, "[tp-agt] 引擎模型 (ANTHROPIC_MODEL): %s\n", llm.EngineModel())
+	fmt.Fprintf(w, "[tp-agt] 模型映射: opus=%s sonnet=%s haiku=%s subagent=%s\n",
+		llm.EngineOpusModel(),
+		llm.EngineSonnetModel(),
+		llm.EngineHaikuModel(),
+		llm.EngineSubagentModel())
+	fmt.Fprintf(w, "[tp-agt] effort_level=%s timeout_ms=%d\n", llm.EffortLevel, llm.TimeoutMS)
 }
 
 // extractEngine 把内嵌 claude 引擎解压到临时目录，返回可执行路径和临时目录。

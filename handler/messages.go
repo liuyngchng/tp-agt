@@ -84,9 +84,11 @@ func (h *MessagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// 用请求里的 model 字段作为上游模型名，缺省回退到配置的默认模型。
 	// 这样 claude 引擎按 tier（opus/sonnet/haiku/subagent）发来的不同 model 能被正确透传。
 	anthropicModel := converter.AnthropicModel(data, h.ModelName)
+	// 引擎传来的模型名可能带 "[1m]" 上下文后缀，上游 OpenAI API 只认纯模型名，需去掉。
+	upstreamModel := converter.StripContextSuffix(anthropicModel)
 
 	// Convert request
-	openaiReq, err := converter.AnthropicToOpenAIRequest(data, anthropicModel)
+	openaiReq, err := converter.AnthropicToOpenAIRequest(data, upstreamModel)
 	if err != nil {
 		slog.Error(fmt.Sprintf("Failed to convert request: %v", err))
 		WriteError(w, http.StatusInternalServerError, "internal_error", "failed to convert request")
@@ -94,7 +96,7 @@ func (h *MessagesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	upstreamURL := fmt.Sprintf("%s/chat/completions", h.LLMAPIURI)
-	slog.Info(fmt.Sprintf("forward to %s, model=%s, stream=%v", upstreamURL, h.ModelName, stream))
+	slog.Info(fmt.Sprintf("forward to %s, model=%s, stream=%v", upstreamURL, upstreamModel, stream))
 
 	reqBody, _ := json.Marshal(openaiReq)
 

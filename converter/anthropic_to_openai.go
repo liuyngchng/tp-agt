@@ -444,3 +444,12 @@ func AnthropicModel(data map[string]interface{}, defaultModel string) string {
 	}
 	return defaultModel
 }
+
+// StripContextSuffix 去掉模型名里的上下文窗口后缀（如 "deepseek-v4-pro[1m]" → "deepseek-v4-pro"）。
+// Claude Code 引擎用 "[1m]" 识别上下文窗口，但上游 OpenAI 兼容 API 只认纯模型名。
+func StripContextSuffix(model string) string {
+	if i := strings.IndexByte(model, '['); i >= 0 {
+		return model[:i]
+	}
+	return model
+}
