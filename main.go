@@ -2,16 +2,14 @@
 //
 // 一个 Go 单文件可执行程序：
 //  1. 内置 Anthropic→OpenAI 协议转换服务（监听 127.0.0.1 随机端口）
-//  2. 内嵌 Claude Code 引擎（go:embed，293MB 原生二进制）
+//  2. 内嵌 Claude Code 引擎（go:embed，原生二进制）
 //  3. 启动时解压引擎 → exec claude，ANTHROPIC_BASE_URL 指向内置转换服务
 //
 // 效果：直接调用内网 OpenAI 兼容 LLM API，无需部署 api-gate、无需 Docker。
 package main
 
 import (
-	"embed"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -23,9 +21,6 @@ import (
 	"tp-agt/config"
 	"tp-agt/handler"
 )
-
-//go:embed engine/claude
-var engineFS embed.FS
 
 func main() {
 	// 1. 加载配置
@@ -176,29 +171,14 @@ func or(a, b string) string {
 }
 
 // extractEngine 把内嵌 claude 引擎解压到临时目录，返回可执行路径和临时目录。
+// 引擎文件名按平台区分：Linux 为 claude，Windows 为 claude.exe。
 func extractEngine() (enginePath, tmpDir string, err error) {
-	src, err := engineFS.Open("engine/claude")
-	if err != nil {
-		return "", "", err
-	}
-	defer src.Close()
-
 	dir, err := os.MkdirTemp("", "tp-agt-*")
 	if err != nil {
 		return "", "", err
 	}
-	dstPath := filepath.Join(dir, "claude")
-	dst, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY, 0o755)
-	if err != nil {
-		os.RemoveAll(dir)
-		return "", "", err
-	}
-	if _, err := io.Copy(dst, src); err != nil {
-		dst.Close()
-		os.RemoveAll(dir)
-		return "", "", err
-	}
-	if err := dst.Close(); err != nil {
+	dstPath := filepath.Join(dir, engineFileName)
+	if err := os.WriteFile(dstPath, engineBlob, 0o755); err != nil {
 		os.RemoveAll(dir)
 		return "", "", err
 	}

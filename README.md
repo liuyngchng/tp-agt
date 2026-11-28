@@ -5,13 +5,13 @@
 ## 核心特性
 
 - **内置 Anthropic→OpenAI 协议转换**：把 claude 引擎的 Anthropic 请求实时转成 OpenAI 格式转发上游，不再需要独立的 api-gate 服务
-- **单二进制交付**：Go 编译，内嵌 293MB claude 引擎 + 协议转换，一个文件跑起来就是完整 CLI
+- **单二进制交付**：Go 编译，内嵌 ~384MB claude 引擎 + 协议转换，一个文件跑起来就是完整 CLI
 - **可选 Docker 镜像**：带 Python 3 + 数据库驱动（MySQL/PostgreSQL/Oracle）+ 常用工具链，`docker run` 即用
 
 ## 工作原理
 
 ```
-./tp-agt（或 docker run tp-agt）
+./tp-agt-linux-amd64（或 docker run tp-agt）
         │
         ├─ 启动内置协议转换服务（127.0.0.1 随机端口，Anthropic→OpenAI）
         ├─ 解压内嵌 claude 引擎到临时目录
@@ -34,12 +34,12 @@ cp /home/rd/workspace/dp-agt/node_modules/@anthropic-ai/claude-agent-sdk-linux-x
 # 2. 填写配置
 # 编辑 cfg.yml，填 llm.base_url（OpenAI 兼容 API 地址）、llm.api_key、llm.model
 
-# 3. 编译（约 1-2 分钟，产出 304MB 单文件）
-CGO_ENABLED=0 go build -o tp-agt .
+# 3. 编译（约 1-2 分钟，产出 ~391MB 静态链接单文件，无任何 OS 动态库依赖）
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o tp-agt-linux-amd64 .
 
 # 4. 上传到内网服务器，运行
-./tp-agt              # 交互式 REPL
-./tp-agt -p "读取 sales.xlsx 并统计"   # 非交互执行
+./tp-agt-linux-amd64              # 交互式 REPL
+./tp-agt-linux-amd64 -p "读取 sales.xlsx 并统计"   # 非交互执行
 ```
 
 ### 方式二：Docker 镜像
@@ -47,7 +47,7 @@ CGO_ENABLED=0 go build -o tp-agt .
 ```bash
 # 1. 准备引擎 + 编译二进制
 cp /home/rd/workspace/dp-agt/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude engine/claude
-CGO_ENABLED=0 go build -o tp-agt .
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o tp-agt-linux-amd64 .
 
 # 2. 构建镜像（内含 Python + 数据库驱动 + 工具链）
 ./build.sh
@@ -117,7 +117,7 @@ tp-agt/
 ├── config/             # cfg.yml 加载
 ├── converter/          # Anthropic↔OpenAI 协议转换（含 SSE 流式、tool use）
 ├── handler/            # /v1/messages 等 HTTP 端点
-├── engine/claude       # claude 引擎（293MB，.gitignore 忽略）
+├── engine/claude       # claude 引擎（~384MB，.gitignore 忽略）
 ├── cfg.yml             # OpenAI API 配置
 ├── Dockerfile          # 镜像定义
 ├── build.sh            # 镜像构建脚本

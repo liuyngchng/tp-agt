@@ -46,7 +46,14 @@ DOCKER_BUILD_ARGS=()
 # ---- 前置检查 ----
 [[ -f "$PROJECT_ROOT/engine/claude" ]] || { echo "ERROR: 缺少 engine/claude（claude 引擎二进制，用于 go:embed）" >&2; exit 1; }
 [[ -f "$PROJECT_ROOT/cfg.yml" ]] || { echo "ERROR: 缺少 cfg.yml" >&2; exit 1; }
-[[ -f "$PROJECT_ROOT/tp-agt" ]] || { echo "ERROR: 缺少 tp-agt 二进制，先执行: CGO_ENABLED=0 go build -o tp-agt ." >&2; exit 1; }
+command -v go >/dev/null 2>&1 || { echo "ERROR: 未找到 go，请先安装 Go 1.24+" >&2; exit 1; }
+
+# ---- 编译 linux 二进制（纯静态，内嵌 claude 引擎 + 内置协议转换）----
+echo "=== 编译 tp-agt-linux-amd64 ==="
+(
+  cd "$PROJECT_ROOT"
+  CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o tp-agt-linux-amd64 .
+) || { echo "ERROR: go build 失败" >&2; exit 1; }
 
 if ! docker image inspect ubuntu:24.04 >/dev/null 2>&1; then
   echo "ERROR: 缺少 ubuntu:24.04 基础镜像，先 docker pull ubuntu:24.04" >&2

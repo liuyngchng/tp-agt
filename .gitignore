@@ -1,7 +1,10 @@
 # 编译/构建产物
 tp-agt
+tp-agt-*
 *.tar.gz
 *.tar.xz
+cache/
+dist/
 
 # 运行时数据（挂载到 /workspace，勿提交）
 workspace/
@@ -9,8 +12,9 @@ workspace/
 data/
 cfg.yml
 
-# 引擎二进制（从 dp-agt 复制，体积大，不提交到 git）
+# 引擎二进制（从 dp-agt 复制/下载，体积大，不提交到 git）
 engine/claude
+engine/claude.exe
 
 # Python
 __pycache__/

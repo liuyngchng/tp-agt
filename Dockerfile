@@ -55,7 +55,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip3 install --no-cache-dir --break-system-packages -r requirements.txt
 
 # ---- tp-agt 二进制（宿主机已编译好，内嵌 claude 引擎 + 内置协议转换）----
-COPY tp-agt /usr/local/bin/tp-agt
+COPY tp-agt-linux-amd64 /usr/local/bin/tp-agt
 RUN chmod +x /usr/local/bin/tp-agt
 
 # ---- 配置（cfg.yml 打进镜像）----
