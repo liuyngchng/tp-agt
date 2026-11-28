@@ -85,7 +85,7 @@ func startAdapter(cfg *config.Config) (int, error) {
 	llm := cfg.LLM
 
 	// 模型映射：请求里没指定 model 时，用配置的默认 model
-	msgHandler := handler.NewMessagesHandler(llm.BaseURL, llm.APIKey, llm.Model)
+	msgHandler := handler.NewMessagesHandler(llm.BaseURL, llm.APIKey, llm.Model, llm.TimeoutMS)
 	modelsHandler := &handler.ModelsHandler{ModelName: llm.Model}
 
 	mux := http.NewServeMux()

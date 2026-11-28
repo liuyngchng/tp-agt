@@ -25,13 +25,19 @@ type MessagesHandler struct {
 // The client is configured to skip TLS verification and bypass system proxy,
 // matching the Python adapter's verify=False and proxies={} behavior for
 // internal/corporate upstream servers.
-func NewMessagesHandler(uri, key, model string) *MessagesHandler {
+//
+// timeoutMS 是上游单请求超时（毫秒），取自 cfg.yml 的 llm.timeout_ms，
+// 需要与 claude 引擎侧的 API_TIMEOUT_MS 保持一致，避免转换层过早断连。
+func NewMessagesHandler(uri, key, model string, timeoutMS int) *MessagesHandler {
+	if timeoutMS <= 0 {
+		timeoutMS = 300_000
+	}
 	return &MessagesHandler{
 		LLMAPIURI: uri,
 		LLMAPIKey: key,
 		ModelName: model,
 		Client: &http.Client{
-			Timeout: 300 * time.Second,
+			Timeout: time.Duration(timeoutMS) * time.Millisecond,
 			Transport: &http.Transport{
 				TLSClientConfig: &tls.Config{
 					InsecureSkipVerify: true,

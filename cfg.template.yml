@@ -14,7 +14,7 @@ llm:
   api_key: ""
 
   # 默认模型【必填】
-  model: "deepseek-v4-pro"
+  model: "deepseek-v4-pro[1m]"
 
   # 各档位模型映射（可留空，留空时回退到 model）
   opus_model: ""
