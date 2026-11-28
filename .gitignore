@@ -7,6 +7,7 @@ tp-agt
 workspace/
 .workspace/
 data/
+cfg.yml
 
 # 引擎二进制（从 dp-agt 复制，体积大，不提交到 git）
 engine/claude
