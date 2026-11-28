@@ -17,11 +17,11 @@ if "%ENGINE_VERSION%"=="" set "ENGINE_VERSION=0.3.332"
 set "CACHE_DIR=%SCRIPT_DIR%cache"
 set "DIST_DIR=%SCRIPT_DIR%dist"
 set "ENGINE_DIR=%SCRIPT_DIR%engine"
-set "ENGINE_TGZ=%CACHE_DIR%claude-agent-sdk-win32-x64-%ENGINE_VERSION%.tgz"
+set "ENGINE_TGZ=%CACHE_DIR%\claude-agent-sdk-win32-x64-%ENGINE_VERSION%.tgz"
 set "ENGINE_URL=https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-win32-x64/-/claude-agent-sdk-win32-x64-%ENGINE_VERSION%.tgz"
-set "ENGINE_EXE=%ENGINE_DIR%claude.exe"
-set "OUT_EXE=%DIST_DIR%tp-agt-windows-amd64.exe"
-set "OUT_ZIP=%DIST_DIR%tp-agt-windows-amd64.zip"
+set "ENGINE_EXE=%ENGINE_DIR%\claude.exe"
+set "OUT_EXE=%DIST_DIR%\tp-agt-windows-amd64.exe"
+set "OUT_ZIP=%DIST_DIR%\tp-agt-windows-amd64.zip"
 
 echo === 构建 tp-agt Windows 版（引擎 %ENGINE_VERSION%）===
 
@@ -65,12 +65,12 @@ if errorlevel 1 (
 )
 
 rem ---- 4. 附带配置模板 ----
-echo [4/5] 准备 cfg.yml.template
-copy /y "%SCRIPT_DIR%cfg.yml.template" "%DIST_DIR%cfg.yml.template" >nul
+echo [4/5] 准备 cfg.yml
+copy /y "%SCRIPT_DIR%cfg.template.yml" "%DIST_DIR%\cfg.yml" >nul
 
 rem ---- 5. 打包 zip ----
 echo [5/5] 打包 %OUT_ZIP%
-powershell -NoProfile -Command "Compress-Archive -Path '%OUT_EXE%','%DIST_DIR%\cfg.yml.template' -DestinationPath '%OUT_ZIP%' -Force"
+powershell -NoProfile -Command "Compress-Archive -Path '%OUT_EXE%','%DIST_DIR%\cfg.yml' -DestinationPath '%OUT_ZIP%' -Force"
 if errorlevel 1 (
     echo 错误: 打包失败
     exit /b 1
@@ -80,5 +80,5 @@ echo.
 echo === 完成 ===
 echo 二进制: %OUT_EXE%
 echo 压缩包: %OUT_ZIP%
-echo 使用: 把 tp-agt-windows-amd64.exe 和 cfg.yml.template 放同目录，
-echo       将 cfg.yml.template 改名为 cfg.yml 并填好 base_url/api_key/model 后运行。
+echo 使用: 解压 zip 后，把 tp-agt-windows-amd64.exe 和 cfg.yml 放同目录，
+echo       填好 cfg.yml 的 base_url/api_key/model 后即可运行。
