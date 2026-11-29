@@ -6,7 +6,7 @@ tp-agt-*
 cache/
 dist/
 *.log
-
+build/
 # 运行时数据（挂载到 /workspace，勿提交）
 workspace/
 .workspace/
