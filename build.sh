@@ -73,6 +73,8 @@ docker buildx build \
 
 docker image prune -f --filter "dangling=true" || true
 
+tar -czf "$PROJECT_ROOT/tp-agt-linux-amd64.tar.gz" -C "$PROJECT_ROOT" tp-agt-linux-amd64
+
 echo ""
 echo "=== 构建完成: ${FULL_TAG} ==="
 echo "导出镜像(拷到内网服务器 docker load):"
@@ -81,4 +83,4 @@ echo "运行:"
 echo "  docker run -it --rm -v /path/to/workspace:/workspace ${FULL_TAG}"
 echo "  docker run -it --rm -v /path/to/workspace:/workspace ${FULL_TAG} -p '你的 prompt'"
 echo ""
-echo "说明: 镜像内 tp-agt 已内置 Anthropic→OpenAI 协议转换，直接调 cfg.yml 的 OpenAI API，无需 api-gate。"
+echo "说明: 需要在 cfg.yml 中配置兼容 OpenAI 的 LLM API"
