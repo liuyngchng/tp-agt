@@ -73,7 +73,7 @@ docker buildx build \
 
 docker image prune -f --filter "dangling=true" || true
 
-tar -czf "$PROJECT_ROOT/tp-agt-linux-amd64.tar.gz" -C "$PROJECT_ROOT" tp-agt-linux-amd64
+tar -czf "$PROJECT_ROOT/tp-agt-linux-amd64.tar.gz" -C "$PROJECT_ROOT" tp-agt-linux-amd64 cfg.template.yml
 
 echo ""
 echo "=== 构建完成: ${FULL_TAG} ==="
