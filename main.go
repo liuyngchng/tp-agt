@@ -33,7 +33,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 2. 解压内嵌 claude 引擎到临时目录
+	// 2. 解压内嵌 claude 引擎到 exe 所在目录（避免 /tmp 的 noexec/tmpfs 限制）
 	enginePath, tmpDir, err := extractEngine()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[tp-agt] 解压引擎失败: %v\n", err)
@@ -42,7 +42,7 @@ func main() {
 	defer os.RemoveAll(tmpDir)
 
 	// 2.5 创建干净的 Claude 配置目录，屏蔽宿主 ~/.claude/settings.json 的 env 覆盖
-	configDir, err := os.MkdirTemp("", "tp-agt-claude-config-*")
+	configDir, err := os.MkdirTemp(exeDir(), "tp-agt-claude-config-*")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[tp-agt] 创建配置目录失败: %v\n", err)
 		os.Exit(1)
@@ -215,14 +215,21 @@ func isLLMEnvKey(key string) bool {
 		up == "DP_CLI_CONFIG"
 }
 
+// exeDir 返回当前可执行文件所在目录（符号链接已解析）。
+// 引擎与配置目录都放在这里，避免依赖当前工作目录与 /tmp 的挂载特性。
+func exeDir() string {
+	exe, err := os.Executable()
+	if err != nil {
+		// 兜底：定位失败时退回当前工作目录
+		return "."
+	}
+	return filepath.Dir(exe)
+}
+
 // openLogFile 在 exe 所在目录创建（或覆盖）tp-agt.log，返回写入器和完整路径。
 // 日志持久保留在 exe 旁，退出后仍可排查，不随临时目录清理。
 func openLogFile() (*os.File, string, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, "", fmt.Errorf("定位可执行文件路径: %w", err)
-	}
-	dir := filepath.Dir(exe)
+	dir := exeDir()
 	logPath := filepath.Join(dir, "tp-agt.log")
 	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
@@ -261,10 +268,10 @@ func printLLMConfig(w io.Writer, cfg *config.Config, adapterPort int, configDir,
 	fmt.Fprintf(w, "[tp-agt] effort_level=%s timeout_ms=%d\n", llm.EffortLevel, llm.TimeoutMS)
 }
 
-// extractEngine 把内嵌 claude 引擎解压到临时目录，返回可执行路径和临时目录。
+// extractEngine 把内嵌 claude 引擎解压到 exe 所在目录，返回可执行路径和临时目录。
 // 引擎文件名按平台区分：Linux 为 claude，Windows 为 claude.exe。
 func extractEngine() (enginePath, tmpDir string, err error) {
-	dir, err := os.MkdirTemp("", "tp-agt-*")
+	dir, err := os.MkdirTemp(exeDir(), "tp-agt-*")
 	if err != nil {
 		return "", "", err
 	}
