@@ -33,13 +33,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 2. 解压内嵌 claude 引擎到 exe 所在目录（避免 /tmp 的 noexec/tmpfs 限制）
-	enginePath, tmpDir, err := extractEngine()
+	// 2. 解压内嵌 claude 引擎到 exe 所在目录下的 .cache（避免 /tmp 的 noexec/tmpfs 限制）。
+	//     固定目录 + 复用，避免每次启动重复解压、产生 tp-agt-* 随机目录。
+	enginePath, _, err := extractEngine()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[tp-agt] 解压引擎失败: %v\n", err)
 		os.Exit(1)
 	}
-	defer os.RemoveAll(tmpDir)
 
 	// 2.5 使用固定的持久 Claude 配置目录（ELF 所在目录下的 .tp-agt-claude）。
 	//     既屏蔽宿主 ~/.claude 的配置（settings.json 的 env 覆盖），
@@ -283,16 +283,25 @@ func printLLMConfig(w io.Writer, cfg *config.Config, adapterPort int, configDir,
 	fmt.Fprintf(w, "[tp-agt] effort_level=%s timeout_ms=%d\n", llm.EffortLevel, llm.TimeoutMS)
 }
 
-// extractEngine 把内嵌 claude 引擎解压到 exe 所在目录，返回可执行路径和临时目录。
-// 引擎文件名按平台区分：Linux 为 claude，Windows 为 claude.exe。
-func extractEngine() (enginePath, tmpDir string, err error) {
-	dir, err := os.MkdirTemp(exeDir(), "tp-agt-*")
-	if err != nil {
+// extractEngine 把内嵌 claude 引擎解压到 exe 所在目录下的固定 .cache 目录，
+// 返回可执行路径和缓存目录。引擎文件名按平台区分：Linux 为 claude，Windows 为 claude.exe。
+//
+// 复用策略：如果 .cache/claude[.exe] 已存在且字节数与内嵌引擎一致，直接复用；
+// 否则重新写入（覆盖）。这样既能避免每次启动重复解压、产生 tp-agt-* 随机目录，
+// 又能在引擎二进制随程序更新时自动刷新。
+func extractEngine() (enginePath, cacheDir string, err error) {
+	dir := filepath.Join(exeDir(), ".cache")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", "", err
 	}
 	dstPath := filepath.Join(dir, engineFileName)
+
+	// 已存在且大小一致 → 复用，避免无谓的重复写盘。
+	if fi, statErr := os.Stat(dstPath); statErr == nil && fi.Size() == int64(len(engineBlob)) {
+		return dstPath, dir, nil
+	}
+
 	if err := os.WriteFile(dstPath, engineBlob, 0o755); err != nil {
-		os.RemoveAll(dir)
 		return "", "", err
 	}
 	return dstPath, dir, nil

@@ -59,11 +59,9 @@ if not exist "%DIST_DIR%" mkdir "%DIST_DIR%"
 set "GOOS=windows"
 set "GOARCH=amd64"
 set "CGO_ENABLED=0"
-if not exist "%GARBLE%" (
-    echo ERROR: missing garble. Install with: go install mvdan.cc/garble@v0.14.2
-    exit /b 1
-)
-"%GARBLE%" -literals -tiny build -o "%OUT_EXE%" .
+call :check_garble
+if errorlevel 1 exit /b 1
+"%GARBLE%" -literals -tiny build -ldflags="-w -s" -o "%OUT_EXE%" .
 if errorlevel 1 (
     echo 错误: 编译失败
     exit /b 1
@@ -87,3 +85,33 @@ echo 二进制: %OUT_EXE%
 echo 压缩包: %OUT_ZIP%
 echo 使用: 解压 zip 后，把 tp-agt-windows-amd64.exe 和 cfg.yml 放同目录，
 echo       填好 cfg.yml 的 base_url/api_key/model 后即可运行。
+goto :eof
+
+:check_garble
+rem Verify garble is installed and is the required version (v0.14.2, supports Go 1.24)
+set "GARBLE_REQ=v0.14.2"
+set "GARBLE_VER="
+if exist "%GARBLE%" (
+    for /f "usebackq tokens=3" %%v in (`go version -m "%GARBLE%" ^| findstr /c:"mod	mvdan.cc/garble"`) do set "GARBLE_VER=%%v"
+)
+if "%GARBLE_VER%"=="%GARBLE_REQ%" (
+    echo [garble] using garble %GARBLE_VER%
+    exit /b 0
+)
+if not "%GARBLE_VER%"=="" (
+    echo [garble] version %GARBLE_VER% does not match required %GARBLE_REQ%
+)
+echo [garble] installing mvdan.cc/garble@%GARBLE_REQ% ...
+go install mvdan.cc/garble@%GARBLE_REQ%
+if errorlevel 1 (
+    echo ERROR: failed to install garble %GARBLE_REQ%
+    exit /b 1
+)
+set "GARBLE_VER="
+for /f "usebackq tokens=3" %%v in (`go version -m "%GARBLE%" ^| findstr /c:"mod	mvdan.cc/garble"`) do set "GARBLE_VER=%%v"
+if not "%GARBLE_VER%"=="%GARBLE_REQ%" (
+    echo ERROR: garble version is still %GARBLE_VER%, required %GARBLE_REQ%
+    exit /b 1
+)
+echo [garble] using garble %GARBLE_VER%
+exit /b 0
