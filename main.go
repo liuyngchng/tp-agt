@@ -41,13 +41,15 @@ func main() {
 	}
 	defer os.RemoveAll(tmpDir)
 
-	// 2.5 创建干净的 Claude 配置目录，屏蔽宿主 ~/.claude/settings.json 的 env 覆盖
-	configDir, err := os.MkdirTemp(exeDir(), "tp-agt-claude-config-*")
+	// 2.5 使用固定的持久 Claude 配置目录（ELF 所在目录下的 .tp-agt-claude）。
+	//     既屏蔽宿主 ~/.claude 的配置（settings.json 的 env 覆盖），
+	//     又能持久保存引擎状态（主题、目录信任、onboarding 等），
+	//     避免每次启动都重新询问风格 / 是否信任目录。
+	configDir, err := ensureConfigDir()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[tp-agt] 创建配置目录失败: %v\n", err)
 		os.Exit(1)
 	}
-	defer os.RemoveAll(configDir)
 
 	// 2.6 把程序自身的日志重定向到 exe 所在目录下的 tp-agt.log，
 	//     避免污染 claude 引擎的终端交互；日志持久保留，便于事后排查。
@@ -155,9 +157,11 @@ func startAdapter(cfg *config.Config) (int, error) {
 // 宿主机残留的 ANTHROPIC_BASE_URL / ANTHROPIC_MODEL 会把引擎导向别处，
 // 绕过内置协议转换。
 //
-// 同时通过 CLAUDE_CONFIG_DIR 把引擎配置目录指向干净的空目录，避免引擎
+// 同时通过 CLAUDE_CONFIG_DIR 把引擎配置目录指向固定持久目录，避免引擎
 // 读取宿主 ~/.claude/settings.json 里的 env（settings.json 的 env 会覆盖
-// 进程环境变量，是本项目此前“看似没读 cfg.yml”的真正原因）。
+// 进程环境变量，是本项目此前“看似没读 cfg.yml”的真正原因）。引擎的所有
+// 配置/状态（settings.json、.claude.json、projects、memory 等）均写到该目录，
+// 不使用宿主 ~/.claude 下的任何内容。
 func buildEngineEnv(cfg *config.Config, adapterPort int, configDir string) []string {
 	// 1. 从宿主机环境出发，剔除所有 LLM/Claude 相关变量（相当于“清空”它们）
 	env := make([]string, 0, len(os.Environ())+16)
@@ -197,7 +201,7 @@ func buildEngineEnv(cfg *config.Config, adapterPort int, configDir string) []str
 	force("CLAUDE_CODE_ATTRIBUTION_HEADER", "0")
 	force("CLAUDE_CODE_AUTO_MODE_SERVER", "0")
 
-	// 关键：隔离宿主 ~/.claude/settings.json（其中的 env 会覆盖上面的变量）
+	// 关键：把引擎配置目录固定到 .tp-agt-claude，不使用宿主 ~/.claude
 	force("CLAUDE_CONFIG_DIR", configDir)
 
 	// 清掉可能让引擎绕过内置转换服务的官方 key
@@ -224,6 +228,17 @@ func exeDir() string {
 		return "."
 	}
 	return filepath.Dir(exe)
+}
+
+// ensureConfigDir 返回固定的持久 Claude 配置目录：ELF 所在目录下的 .tp-agt-claude。
+// 引擎的所有配置/状态（settings.json、.claude.json、projects、memory 等）都写在这里，
+// 完全不使用宿主 ~/.claude 下的任何内容，同时退出后状态得以保留。
+func ensureConfigDir() (string, error) {
+	dir := filepath.Join(exeDir(), ".tp-agt-claude")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 // openLogFile 在 exe 所在目录创建（或覆盖）tp-agt.log，返回写入器和完整路径。

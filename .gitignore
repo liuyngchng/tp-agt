@@ -7,6 +7,8 @@ cache/
 dist/
 *.log
 build/
+# 引擎持久配置目录（运行时状态，勿提交）
+.tp-agt-claude/
 # 运行时数据（挂载到 /workspace，勿提交）
 workspace/
 .workspace/
