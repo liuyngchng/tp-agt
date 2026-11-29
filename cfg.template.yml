@@ -11,10 +11,10 @@ llm:
   base_url: "http://192.168.1.104:17001"
 
   # 上游 API key【必填】
-  api_key: ""
+  api_key: "sk-1123"
 
   # 默认模型【必填】
-  model: "deepseek-v4-pro[1m]"
+  model: "deepseek-v4-pro"
 
   # 各档位模型映射（可留空，留空时回退到 model）
   opus_model: ""
