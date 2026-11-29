@@ -215,7 +215,7 @@ func isLLMEnvKey(key string) bool {
 		up == "DP_CLI_CONFIG"
 }
 
-// openLogFile 在 exe 所在目录创建（或追加）tp-agt.log，返回写入器和完整路径。
+// openLogFile 在 exe 所在目录创建（或覆盖）tp-agt.log，返回写入器和完整路径。
 // 日志持久保留在 exe 旁，退出后仍可排查，不随临时目录清理。
 func openLogFile() (*os.File, string, error) {
 	exe, err := os.Executable()
@@ -224,7 +224,7 @@ func openLogFile() (*os.File, string, error) {
 	}
 	dir := filepath.Dir(exe)
 	logPath := filepath.Join(dir, "tp-agt.log")
-	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
 		return nil, "", fmt.Errorf("打开 %s: %w", logPath, err)
 	}
