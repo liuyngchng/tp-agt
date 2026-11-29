@@ -5,6 +5,7 @@ tp-agt-*
 *.tar.xz
 cache/
 dist/
+*.log
 
 # 运行时数据（挂载到 /workspace，勿提交）
 workspace/

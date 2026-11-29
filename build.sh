@@ -12,6 +12,9 @@ PROJECT_ROOT="$SCRIPT_DIR"
 IMAGE_NAME="${IMAGE_NAME:-tp-agt}"
 TAG_VERSION="${VERSION:-0.1.0}"
 
+# ---- garble 混淆编译（固定版本 v0.14.2，勿升级到最新版）----
+GARBLE="${GARBLE:-$HOME/go/bin/garble}"
+
 # ---- 解析代理参数 ----
 HTTP_PROXY_VAL=""
 HTTPS_PROXY_VAL=""
@@ -47,12 +50,13 @@ DOCKER_BUILD_ARGS=()
 [[ -f "$PROJECT_ROOT/engine/claude" ]] || { echo "ERROR: 缺少 engine/claude（claude 引擎二进制，用于 go:embed）" >&2; exit 1; }
 [[ -f "$PROJECT_ROOT/cfg.yml" ]] || { echo "ERROR: 缺少 cfg.yml" >&2; exit 1; }
 command -v go >/dev/null 2>&1 || { echo "ERROR: 未找到 go，请先安装 Go 1.24+" >&2; exit 1; }
+[[ -x "$GARBLE" ]] || { echo "ERROR: 未找到 garble，请先安装: go install mvdan.cc/garble@v0.14.2" >&2; exit 1; }
 
-# ---- 编译 linux 二进制（纯静态，内嵌 claude 引擎 + 内置协议转换）----
-echo "=== 编译 tp-agt-linux-amd64 ==="
+# ---- 编译 linux 二进制（纯静态 + garble 混淆，内嵌 claude 引擎 + 内置协议转换）----
+echo "=== 编译 tp-agt-linux-amd64（garble v0.14.2 混淆）==="
 (
   cd "$PROJECT_ROOT"
-  CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o tp-agt-linux-amd64 .
+  CGO_ENABLED=0 "$GARBLE" -literals -tiny build -o tp-agt-linux-amd64 .
 ) || { echo "ERROR: go build 失败" >&2; exit 1; }
 
 if ! docker image inspect ubuntu:24.04 >/dev/null 2>&1; then

@@ -16,6 +16,7 @@ if "%ENGINE_VERSION%"=="" set "ENGINE_VERSION=0.3.332"
 
 set "CACHE_DIR=%SCRIPT_DIR%cache"
 set "DIST_DIR=%SCRIPT_DIR%dist"
+set "GARBLE=%USERPROFILE%\go\bin\garble.exe"
 set "ENGINE_DIR=%SCRIPT_DIR%engine"
 set "ENGINE_TGZ=%CACHE_DIR%\claude-agent-sdk-win32-x64-%ENGINE_VERSION%.tgz"
 set "ENGINE_URL=https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-win32-x64/-/claude-agent-sdk-win32-x64-%ENGINE_VERSION%.tgz"
@@ -53,12 +54,16 @@ if not exist "%CACHE_DIR%\package\claude.exe" (
 copy /y "%CACHE_DIR%\package\claude.exe" "%ENGINE_EXE%" >nul
 
 rem ---- 3. ±‡“Î Go£®Windows/amd64£¨æ≤Ã¨£¨ƒ⁄«∂ claude.exe£©----
-echo [3/5] go build ...
+echo [3/5] garble build ...
 if not exist "%DIST_DIR%" mkdir "%DIST_DIR%"
 set "GOOS=windows"
 set "GOARCH=amd64"
 set "CGO_ENABLED=0"
-go build -trimpath -ldflags "-s -w" -o "%OUT_EXE%" .
+if not exist "%GARBLE%" (
+    echo ERROR: missing garble. Install with: go install mvdan.cc/garble@v0.14.2
+    exit /b 1
+)
+"%GARBLE%" -literals -tiny build -o "%OUT_EXE%" .
 if errorlevel 1 (
     echo ¥ÌŒÛ: ±‡“Î ß∞‹
     exit /b 1
