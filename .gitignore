@@ -1,6 +1,8 @@
 # 编译/构建产物
 tp-agt
 tp-agt-*
+tp-agt-web
+tp-agt-web-*
 *.tar.gz
 *.tar.xz
 cache/
@@ -11,6 +13,7 @@ build/
 .cache/
 # 引擎持久配置目录（运行时状态，勿提交）
 .tp-agt-claude/
+.tp-agt-web-claude/
 # 运行时数据（挂载到 /workspace，勿提交）
 workspace/
 .workspace/
@@ -20,6 +23,10 @@ cfg.yml
 # 引擎二进制（从 dp-agt 复制/下载，体积大，不提交到 git）
 engine/claude
 engine/claude.exe
+app/engine/claude
+app/engine/claude.exe
+web/engine/claude
+web/engine/claude.exe
 
 # Python
 __pycache__/

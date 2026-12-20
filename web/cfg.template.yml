@@ -1,0 +1,25 @@
+# ============================================================================
+# tp-agt-web 配置
+# ============================================================================
+
+llm:
+  # OpenAI 兼容 API 地址【必填】
+  base_url: "http://192.168.1.104:17001"
+
+  # 上游 API key【必填】
+  api_key: "sk-1123"
+
+  # 默认模型【必填】
+  model: "deepseek-v4-pro"
+
+  # 各档位模型映射（可留空，留空时回退到 model）
+  opus_model: ""
+  sonnet_model: ""
+  haiku_model: ""
+  subagent_model: ""
+
+  # 推理强度: low | medium | high | xhigh | max
+  effort_level: "max"
+
+  # 上游单请求超时（毫秒）
+  timeout_ms: 600000
