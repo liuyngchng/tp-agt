@@ -47,7 +47,15 @@ DOCKER_BUILD_ARGS=()
 )
 
 # ---- 前置检查 ----
-[[ -f "$PROJECT_ROOT/engine/claude" ]] || { echo "ERROR: 缺少 engine/claude（claude 引擎二进制，用于 go:embed）" >&2; exit 1; }
+# 引擎只有一份根目录拷贝（../engine/claude），构建时硬链接到本模块 engine/，
+# 避免 app 与 web 各自维护一份 ~294MB 的重复二进制。go:embed 不支持 symlink，
+# 也不允许用 ../ 跨模块引用，所以用同分区硬链接（零额外磁盘）或跨分区复制。
+SHARED_ENGINE="$SCRIPT_DIR/../engine/claude"
+[[ -f "$SHARED_ENGINE" ]] || { echo "ERROR: 缺少 $SHARED_ENGINE（根目录唯一 claude 引擎，用于 go:embed）" >&2; exit 1; }
+mkdir -p "$PROJECT_ROOT/engine"
+if ! ln -f "$SHARED_ENGINE" "$PROJECT_ROOT/engine/claude" 2>/dev/null; then
+  cp -f "$SHARED_ENGINE" "$PROJECT_ROOT/engine/claude"
+fi
 [[ -f "$PROJECT_ROOT/cfg.yml" ]] || { echo "ERROR: 缺少 cfg.yml" >&2; exit 1; }
 command -v go >/dev/null 2>&1 || { echo "ERROR: 未找到 go，请先安装 Go 1.24+" >&2; exit 1; }
 [[ -x "$GARBLE" ]] || { echo "ERROR: 未找到 garble，请先安装: go install mvdan.cc/garble@v0.14.2" >&2; exit 1; }

@@ -8,7 +8,7 @@
 
 - **浏览器即终端**：内置 xterm.js，Claude Code 的 TUI（多行输入、diff 确认、权限弹窗、工具调用回显）100% 复刻，无需 ssh 进服务器
 - **单二进制交付**：Go 编译，内嵌 claude 引擎 + 前端静态资源 + Anthropic→OpenAI 协议转换，一个文件跑起来
-- **端口可配置**：命令行 `-listen` 或环境变量 `PORT`
+- **端口可配置**：命令行 `-port`（或 `-listen`），或环境变量 `PORT`
 - **会话保活**：浏览器关闭/刷新后重连复用同一引擎会话（`-once` 可改为会话结束即退出）
 
 ## 快速开始（Linux 裸机）
@@ -25,7 +25,7 @@ cp cfg.template.yml cfg.yml   # 填 base_url / api_key / model
 
 # 4. 部署运行
 ./dist/tp-agt-web-linux-amd64                       # 默认 0.0.0.0:21005
-./dist/tp-agt-web-linux-amd64 -listen :18080        # 指定端口
+./dist/tp-agt-web-linux-amd64 -port 18080           # 指定端口
 ./dist/tp-agt-web-linux-amd64 -listen 127.0.0.1:8080 # 仅本机访问
 ./dist/tp-agt-web-linux-amd64 -workdir /data/ws     # 指定 agent 工作目录
 ```
@@ -36,7 +36,8 @@ cp cfg.template.yml cfg.yml   # 填 base_url / api_key / model
 
 | 参数 | 说明 | 默认 |
 |------|------|------|
-| `-listen` | HTTP 监听地址 | `0.0.0.0:21005`（可用 `PORT` 环境变量覆盖） |
+| `-port` | HTTP 监听端口，如 `18080`（等价于 `-listen :18080`） | —（未指定时用 `-listen` 或默认地址） |
+| `-listen` | HTTP 监听地址，如 `:21005` 或 `127.0.0.1:21005`（不能与 `-port` 同用） | `0.0.0.0:21005`（可用 `PORT` 环境变量覆盖） |
 | `-config` | cfg.yml 路径 | 自动查找（`DP_CLI_CONFIG` → `./cfg.yml` → `./data/cfg.yml`） |
 | `-workdir` | agent 工作目录 | exe 所在目录 |
 | `-once` | 会话结束后退出进程 | `false`（保持运行） |

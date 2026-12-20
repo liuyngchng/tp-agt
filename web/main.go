@@ -32,7 +32,8 @@ var staticFS embed.FS
 
 // CLI 参数（部分可用环境变量兜底，便于容器编排）
 var (
-	flagListen   = flag.String("listen", "", "HTTP 监听地址，如 :21005 或 0.0.0.0:21005（默认 "+defaultListen()+")")
+	flagListen   = flag.String("listen", "", "HTTP 监听地址，如 :21005 或 127.0.0.1:21005（默认 "+defaultListen()+")")
+	flagPort     = flag.Int("port", 0, "HTTP 监听端口，如 18080（等价于 -listen :18080；不能与 -listen 同时使用）")
 	flagConfig   = flag.String("config", "", "cfg.yml 路径（默认自动查找：DP_CLI_CONFIG → ./cfg.yml → ./data/cfg.yml）")
 	flagWorkdir  = flag.String("workdir", "", "agent 工作目录（默认 exe 所在目录）")
 	flagOnce     = flag.Bool("once", false, "会话结束后退出进程（默认保持运行，可刷新重开会话）")
@@ -97,8 +98,15 @@ func main() {
 	}
 	agent.PrintLLMConfig(logWriter, cfg, adapterPort, configDir, logPath)
 
-	// 确定监听地址。
+	// 确定监听地址：-port 等价于 -listen :<port>，二者互斥。
 	listen := *flagListen
+	if *flagPort != 0 {
+		if listen != "" {
+			fmt.Fprintln(os.Stderr, "[tp-agt-web] -port 与 -listen 不能同时使用")
+			os.Exit(1)
+		}
+		listen = fmt.Sprintf(":%d", *flagPort)
+	}
 	if listen == "" {
 		listen = defaultListen()
 	}
