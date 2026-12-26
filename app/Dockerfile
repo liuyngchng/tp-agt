@@ -58,16 +58,18 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 COPY tp-agt-linux-amd64 /usr/local/bin/tp-agt
 RUN chmod +x /usr/local/bin/tp-agt
 
-# ---- 配置（cfg.yml 打进镜像）----
-COPY cfg.yml /app/cfg.yml
+# ---- 配置（cfg.yml 是运行时配置，不打进镜像）----
+# 运行时通过 -v /path/to/cfg.yml:/workspace/cfg.yml:ro 挂载；
+# 程序启动时读不到 cfg.yml 会直接报错退出（见 config.Load）。
 
 # ---- 工作目录：agent 的任务产物、会话历史落在这里，可挂载持久化 ----
 WORKDIR /workspace
 RUN mkdir -p /workspace
 
 # ---- 环境 ----
-ENV DP_CLI_CONFIG=/app/cfg.yml \
-    CLAUDE_CONFIG_DIR=/workspace/.claude-config
+# CLAUDE_CONFIG_DIR 指向工作目录内的持久配置（屏蔽宿主 ~/.claude）。
+# 注意：不设 DP_CLI_CONFIG，让程序按 FindPath 默认顺序找 ./cfg.yml（即 /workspace/cfg.yml）。
+ENV CLAUDE_CONFIG_DIR=/workspace/.claude-config
 
 # ---- 入口：tp-agt 启动时自动起内置转换服务并 exec claude ----
 # 默认进入交互式 REPL；非交互用 -p "prompt"

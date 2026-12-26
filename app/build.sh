@@ -6,8 +6,11 @@
 #   VERSION=0.1.0 ./build.sh
 set -euo pipefail
 
+# 国内网络环境强制走国内 Go 模块代理（可被外部 GOPROXY 覆盖）
+export GOPROXY="${GOPROXY:-https://goproxy.cn,direct}"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# build.sh 与 Dockerfile、engine/、cfg.yml 同在项目根目录
+# build.sh 与 Dockerfile、engine/ 同在项目根目录；cfg.yml 是运行时配置，构建期不依赖。
 PROJECT_ROOT="$SCRIPT_DIR"
 IMAGE_NAME="${IMAGE_NAME:-tp-agt}"
 TAG_VERSION="${VERSION:-0.1.0}"
@@ -36,6 +39,11 @@ add_scheme() { local v="$1"; [[ -z "$v" || "$v" == *"://"* ]] && { printf '%s' "
 HTTP_PROXY_VAL="$(add_scheme "$HTTP_PROXY_VAL")"
 HTTPS_PROXY_VAL="$(add_scheme "$HTTPS_PROXY_VAL")"
 
+# 导出给本地 go build / garble 使用（Go 原生读取这些变量；CLI 参数传入的代理同样生效）。
+# 空值无害：Go 将空 HTTP_PROXY/HTTPS_PROXY 视为直连。
+export http_proxy="$HTTP_PROXY_VAL" https_proxy="$HTTPS_PROXY_VAL" no_proxy="$NO_PROXY_VAL"
+export HTTP_PROXY="$HTTP_PROXY_VAL" HTTPS_PROXY="$HTTPS_PROXY_VAL" NO_PROXY="$NO_PROXY_VAL"
+
 FULL_TAG="${IMAGE_NAME}:${TAG_VERSION}"
 echo "=== Building ${FULL_TAG} ==="
 
@@ -56,7 +64,7 @@ mkdir -p "$PROJECT_ROOT/engine"
 if ! ln -f "$SHARED_ENGINE" "$PROJECT_ROOT/engine/claude" 2>/dev/null; then
   cp -f "$SHARED_ENGINE" "$PROJECT_ROOT/engine/claude"
 fi
-[[ -f "$PROJECT_ROOT/cfg.yml" ]] || { echo "ERROR: 缺少 cfg.yml" >&2; exit 1; }
+
 command -v go >/dev/null 2>&1 || { echo "ERROR: 未找到 go，请先安装 Go 1.24+" >&2; exit 1; }
 [[ -x "$GARBLE" ]] || { echo "ERROR: 未找到 garble，请先安装: go install mvdan.cc/garble@v0.14.2" >&2; exit 1; }
 
@@ -90,8 +98,8 @@ echo ""
 echo "=== 构建完成: ${FULL_TAG} ==="
 echo "导出镜像(拷到内网服务器 docker load):"
 echo "  docker save ${FULL_TAG} | gzip > tp-agt-${TAG_VERSION}.tar.gz"
-echo "运行:"
-echo "  docker run -it --rm -v /path/to/workspace:/workspace ${FULL_TAG}"
-echo "  docker run -it --rm -v /path/to/workspace:/workspace ${FULL_TAG} -p '你的 prompt'"
+echo "运行（cfg.yml 是运行时配置，需挂载；缺失会启动失败）:"
+echo "  docker run -it --rm -v /path/to/workspace:/workspace -v /path/to/cfg.yml:/workspace/cfg.yml:ro ${FULL_TAG}"
+echo "  docker run -it --rm -v /path/to/workspace:/workspace -v /path/to/cfg.yml:/workspace/cfg.yml:ro ${FULL_TAG} -p '你的 prompt'"
 echo ""
-echo "说明: 需要在 cfg.yml 中配置兼容 OpenAI 的 LLM API"
+echo "说明: cfg.yml 参照 cfg.template.yml 填写 llm.base_url / api_key / model"

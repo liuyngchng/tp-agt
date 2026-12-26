@@ -26,3 +26,6 @@ venv/
 
 # 文档（不需要进镜像）
 README.md
+
+# 运行时配置（含敏感凭据，不进 build context）
+cfg.yml
